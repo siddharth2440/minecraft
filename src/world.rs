@@ -2,7 +2,10 @@ use std::collections::HashMap;
 
 use noise::Perlin;
 
-use crate::chunk::{Chunk, Mesh, SIDE};
+use crate::{
+    block::Block,
+    chunk::{Chunk, Mesh, SIDE},
+};
 
 pub type Key = [i64; 2];
 pub const PERLIN_SEED: u32 = 42;
@@ -60,11 +63,8 @@ impl World {
         self.load([self.center[0] + dx, self.center[1] + dz]);
     }
 
-    fn solid_from(&self, key: Key, x: i32, y: i32, z: i32) -> bool {
+    fn block_from(&self, key: Key, x: i32, y: i32, z: i32) -> Block {
         let size = SIDE as i32;
-        if !(0..size).contains(&y) {
-            return false;
-        }
 
         let offset_x = x.div_euclid(size);
         let offset_z = z.div_euclid(size);
@@ -74,20 +74,12 @@ impl World {
         let local_x = x.rem_euclid(size);
         let local_z = z.rem_euclid(size);
 
-        self.chunks[&[chunk_x, chunk_z]].solid_block_exists(local_x, y, local_z)
-
-        // let neighbor_key = [chunk_x, chunk_z];
-        // match self.chunks.get(&neighbor_key) {
-        //     Some(chunk) => chunk.solid_block_exists(local_x, y, local_z),
-
-        //     None => false,
-        // }
+        self.chunks[&[chunk_x, chunk_z]].block(local_x, y, local_z)
     }
 
     pub fn mesh(&self, key: Key) -> Mesh {
         let chunk = &self.chunks[&key];
-
-        let check_neighbor = |x, y, z| self.solid_from(key, x, y, z);
+        let check_neighbor = |x, y, z| self.block_from(key, x, y, z);
         chunk.mesh_with_neighbors(check_neighbor)
     }
 }

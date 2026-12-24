@@ -4,9 +4,11 @@ use glfw::{Action, Context, GlfwReceiver, Key, WindowEvent, WindowHint, fail_on_
 use glm::ext::perspective;
 use std::{env, ffi::c_void};
 
+mod block;
 mod camera;
 mod chunk;
 mod renderer;
+mod textures;
 mod vertex;
 mod world;
 

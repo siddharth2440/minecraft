@@ -1,7 +1,11 @@
 use core::f64;
 use noise::{NoiseFn, Perlin};
 
-use crate::vertex::{VERTICES, Vertex};
+use crate::{
+    block::Block,
+    textures::{self, TEXTURE_COUNT},
+    vertex::{VERTICES, Vertex},
+};
 
 pub struct Mesh {
     pub vertices: Vec<Vertex>,
@@ -16,6 +20,7 @@ pub struct Mesh {
     Chunk:   16 * 16 * 16
 */
 pub const SIDE: usize = 32;
+const WaterLevel: usize = 4;
 
 const SCALE: f64 = 15.0;
 const BASE: f64 = 8.0;
@@ -29,7 +34,7 @@ fn height(perlin_noise: &Perlin, x: i64, z: i64) -> usize {
 }
 
 pub struct Chunk {
-    blocks: [[[bool; SIDE]; SIDE]; SIDE],
+    blocks: [[[Block; SIDE]; SIDE]; SIDE],
 }
 
 impl Chunk {
@@ -45,7 +50,11 @@ impl Chunk {
                     cz * SIDE as i64 + z as i64, // world_z = chunk_z * 16 + local_z;
                 );
                 for y in 0..h {
-                    chunk.blocks[y][z][x] = true;
+                    chunk.blocks[y][z][x] = Block::Grass;
+                }
+
+                for y in 0..WaterLevel {
+                    chunk.blocks[y][z][x] = Block::Water;
                 }
             }
         }
@@ -55,74 +64,76 @@ impl Chunk {
 
     pub fn empty() -> Self {
         Self {
-            blocks: [[[false; SIDE]; SIDE]; SIDE],
+            blocks: [[[Block::Air; SIDE]; SIDE]; SIDE],
         }
     }
 
-    // whether Solid Block exists at (x, y, z);
-    pub fn solid_block_exists(&self, x: i32, y: i32, z: i32) -> bool {
+    pub fn block(&self, x: i32, y: i32, z: i32) -> Block {
         let inside = 0..SIDE as i32;
         if !inside.contains(&x) || !inside.contains(&y) || !inside.contains(&z) {
-            return false;
+            return Block::Air;
         }
         self.blocks[y as usize][z as usize][x as usize]
     }
 
-    pub fn mesh_with_neighbors(&self, outside: impl Fn(i32, i32, i32) -> bool) -> Mesh {
-        let mut top = Vec::new();
-        let mut sides = Vec::new();
-        let mut dirt = Vec::new();
+    pub fn mesh_with_neighbors(&self, outside: impl Fn(i32, i32, i32) -> Block) -> Mesh {
+        let mut groups: [Vec<Vertex>; TEXTURE_COUNT] = std::array::from_fn(|_| Vec::new());
+        let directions = [
+            (0, 1, 0),
+            (0, 0, 1),
+            (0, 0, -1),
+            (1, 0, 0),
+            (-1, 0, 0),
+            (0, -1, 0),
+        ];
 
         for y in 0..SIDE as i32 {
             for z in 0..SIDE as i32 {
                 for x in 0..SIDE as i32 {
-                    if !self.solid_block_exists(x, y, z) {
+                    let block = self.block(x, y, z);
+                    if block == Block::Air {
                         continue;
                     }
 
-                    let surface = !self.solid_block_exists(x, y + 1, z);
-
-                    if surface {
-                        for &[vx, vy, vz, u, v] in &VERTICES[0..6] {
-                            top.push([vx + x as f32, vy + y as f32, vz + z as f32, u, v]);
-                        }
-                    }
-
-                    for (first, dx, dz) in [(6, 0, 1), (12, 0, -1), (18, 1, 0), (24, -1, 0)] {
-                        let (nx, nz) = (x + dx, z + dz);
+                    for (face, (dx, dy, dz)) in directions.into_iter().enumerate() {
+                        let (nx, ny, nz) = (x + dx, y + dy, z + dz);
                         let inside = 0..SIDE as i32;
 
-                        let covered = if inside.contains(&nx) && inside.contains(&nz) {
-                            self.solid_block_exists(nx, y, nz)
+                        let neighbor = if inside.contains(&nx) && inside.contains(&nz) {
+                            self.block(nx, y, nz)
                         } else {
-                            outside(nx, y, nz)
+                            outside(nx, ny, nz)
                         };
 
-                        if covered {
+                        if !block.visible_against(neighbor) {
                             continue;
                         }
 
-                        let group = if surface { &mut sides } else { &mut dirt };
+                        let texture = match block {
+                            Block::Water => textures::WATER,
+                            Block::Grass if face == 0 => textures::TOP,
+                            Block::Grass
+                                if face == 5 || self.block(x, y + 1, z) == Block::Grass =>
+                            {
+                                textures::SOIL
+                            }
+                            Block::Grass => textures::SIDE,
+                            Block::Air => continue,
+                        };
+
+                        let group = &mut groups[texture];
+                        let first = face * 6;
 
                         for &[vx, vy, vz, u, v] in &VERTICES[first..first + 6] {
                             group.push([vx + x as f32, vy + y as f32, vz + z as f32, u, v]);
-                        }
-                    }
-
-                    if !self.solid_block_exists(x, y - 1, z) {
-                        for &[vx, vy, vz, u, v] in &VERTICES[30..36] {
-                            dirt.push([vx + x as f32, vy + y as f32, vz + z as f32, u, v]);
                         }
                     }
                 }
             }
         }
 
-        let counts = [top.len() as i32, sides.len() as i32, dirt.len() as i32];
-        let mut vertices = top;
-
-        vertices.extend(sides);
-        vertices.extend(dirt);
+        let counts = std::array::from_fn(|i| groups[i].len() as i32);
+        let vertices = groups.into_iter().flatten().collect();
 
         Mesh { vertices, counts }
     }
