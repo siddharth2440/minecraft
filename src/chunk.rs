@@ -9,7 +9,7 @@ use crate::{
 
 pub struct Mesh {
     pub vertices: Vec<Vertex>,
-    pub counts: [i32; 3],
+    pub counts: [i32; 4],
 }
 
 /*
@@ -20,7 +20,7 @@ pub struct Mesh {
     Chunk:   16 * 16 * 16
 */
 pub const SIDE: usize = 32;
-const WaterLevel: usize = 4;
+const WATERLEVEL: usize = 4;
 
 const SCALE: f64 = 15.0;
 const BASE: f64 = 8.0;
@@ -53,7 +53,7 @@ impl Chunk {
                     chunk.blocks[y][z][x] = Block::Grass;
                 }
 
-                for y in 0..WaterLevel {
+                for y in 0..WATERLEVEL {
                     chunk.blocks[y][z][x] = Block::Water;
                 }
             }
@@ -100,7 +100,7 @@ impl Chunk {
                         let inside = 0..SIDE as i32;
 
                         let neighbor = if inside.contains(&nx) && inside.contains(&nz) {
-                            self.block(nx, y, nz)
+                            self.block(nx, ny, nz)
                         } else {
                             outside(nx, ny, nz)
                         };

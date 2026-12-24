@@ -1,11 +1,9 @@
-use std::collections::HashMap;
-
-use noise::Perlin;
-
 use crate::{
     block::Block,
     chunk::{Chunk, Mesh, SIDE},
 };
+use noise::Perlin;
+use std::collections::HashMap;
 
 pub type Key = [i64; 2];
 pub const PERLIN_SEED: u32 = 42;

@@ -11,7 +11,7 @@ pub fn load(index: usize) -> RgbaImage {
         TOP => include_bytes!("../assets/grass_top.jpeg"),
         SIDE => include_bytes!("../assets/grass_side.jpeg"),
         SOIL => include_bytes!("../assets/dirt.jpeg"),
-        WATER => include_bytes!("../assets/dirt.jpeg"),
+        WATER => include_bytes!("../assets/water.jpeg"),
         _ => unreachable!(),
     };
 
