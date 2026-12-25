@@ -4,11 +4,11 @@ use noise::{NoiseFn, Perlin};
 use crate::{
     block::Block,
     textures::{self, TEXTURE_COUNT},
-    vertex::{VERTICES, Vertex},
+    vertex::VERTICES,
 };
 
 pub struct Mesh {
-    pub vertices: Vec<Vertex>,
+    pub vertices: Vec<MeshVertex>,
     pub counts: [i32; 4],
 }
 
@@ -25,6 +25,8 @@ const WATERLEVEL: usize = 4;
 const SCALE: f64 = 15.0;
 const BASE: f64 = 8.0;
 const AMPLITUDE: f64 = 6.0;
+
+pub type MeshVertex = [f32; 8];
 
 fn height(perlin_noise: &Perlin, x: i64, z: i64) -> usize {
     let (x, z) = (x as f64, z as f64);
@@ -77,7 +79,8 @@ impl Chunk {
     }
 
     pub fn mesh_with_neighbors(&self, outside: impl Fn(i32, i32, i32) -> Block) -> Mesh {
-        let mut groups: [Vec<Vertex>; TEXTURE_COUNT] = std::array::from_fn(|_| Vec::new());
+        let mut groups: [Vec<MeshVertex>; TEXTURE_COUNT] = std::array::from_fn(|_| Vec::new());
+
         let directions = [
             (0, 1, 0),
             (0, 0, 1),
@@ -125,7 +128,16 @@ impl Chunk {
                         let first = face * 6;
 
                         for &[vx, vy, vz, u, v] in &VERTICES[first..first + 6] {
-                            group.push([vx + x as f32, vy + y as f32, vz + z as f32, u, v]);
+                            group.push([
+                                vx + x as f32,
+                                vy + y as f32,
+                                vz + z as f32,
+                                u,
+                                v,
+                                dx as f32,
+                                dy as f32,
+                                dz as f32,
+                            ]);
                         }
                     }
                 }

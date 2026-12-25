@@ -4,6 +4,7 @@ pub const TOP: usize = 0;
 pub const SIDE: usize = 1;
 pub const SOIL: usize = 2;
 pub const WATER: usize = 3;
+
 pub const TEXTURE_COUNT: usize = 4;
 
 pub fn load(index: usize) -> RgbaImage {

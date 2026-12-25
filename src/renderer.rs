@@ -1,5 +1,6 @@
+use crate::chunk::Mesh;
+use crate::chunk::MeshVertex;
 use crate::textures::{TEXTURE_COUNT, WATER};
-use crate::{chunk::Mesh, vertex::Vertex};
 use crate::{
     chunk::SIDE,
     world::{Key, RADIUS, World},
@@ -7,31 +8,60 @@ use crate::{
 use std::{collections::BTreeMap, ptr};
 
 const VERTEX: &str = r#"#version 330 core
+
 layout(location=0) in vec3 position;
 layout(location=1) in vec2 uv;
+layout(location=2) in vec3 normal;
+
 uniform mat4 mvp;
 uniform vec2 origin;
-uniform vec2 eyeXZ;
-out vec2 relativeXZ;
+
 out vec2 texCoord;
+out vec3 worldPosition;
+flat out vec3 faceNormal;
+
 void main(){
     texCoord = uv;
-    vec3 world = position + vec3(origin.x,0.0,origin.y);
-    relativeXZ = world.xz - eyeXZ;
-    gl_Position = mvp * vec4(world, 1.0);
+    worldPosition = position + vec3(origin.x, 0.0, origin.y);
+    faceNormal = normal;
+    gl_Position = mvp * vec4(worldPosition, 1.0);
 }
 "#;
 
 const FRAGMENT: &str = r#"#version 330 core
+
 in vec2 texCoord;
-in vec2 relativeXZ;
+in vec3 worldPosition;
+flat in vec3 faceNormal;
+
 uniform sampler2D tile;
+uniform vec3 cameraPosition;
+uniform bool isWater;
 out vec4 color;
+
 void main(){
-    float fog = smoothstep(30.0, 47.0, length(relativeXZ));
-    vec4 pixel = texture(tile, texCoord);
-    if (pixel.a < 0.1) discard;
-    color = vec4(mix(pixel.rgb, vec3(0.60,0.80,0.96), fog), pixel.a);
+
+    vec4 pixel = texture( tile, texCoord );
+    if ( pixel.a < 0.1 ) discard;
+
+    vec3 N = normalize( faceNormal );
+    vec3 L = normalize( vec3( 0.45, 0.80, -0.65 ));
+    vec3 V = normalize( cameraPosition - worldPosition );
+    vec3 R = reflect( -L, N );
+
+    vec3 sunlight = vec3( 1.0, 0.97, 0.90 );
+    vec3 ambient = vec3( 0.36, 0.40, 0.46 ) * pixel.rgb;
+    float facing = max( dot(N, L), 0.0 );
+    vec3 diffuse = 0.90 * facing * sunlight * pixel.rgb;
+
+    float shininess  = isWater ? 64.0 : 12.0;
+    float strength = isWater ? 0.85 : 0.035;
+    float highlight = pow( max( dot(V, R), 0.0), shininess );
+    vec3 specular = facing > 0.0 ? strength * highlight * sunlight : vec3(0.0);
+
+    vec3 lit = ambient + diffuse + specular;
+    float fog = smoothstep( 30.0, 47.0, distance( worldPosition.xz, cameraPosition.xz ));
+    color = vec4( mix( lit, vec3( 0.60, 0.80, 0.96 ), fog ), pixel.a);  
 }
 "#;
 
@@ -101,14 +131,14 @@ impl GpuChunk {
                 gl::STATIC_DRAW,
             );
 
-            for (index, width, offset) in [(0, 3, 0usize), (1, 2, 3)] {
+            for (index, width, offset) in [(0, 3, 0usize), (1, 2, 3), (2, 3, 5)] {
                 gl::EnableVertexAttribArray(index);
                 gl::VertexAttribPointer(
                     index,
                     width,
                     gl::FLOAT,
                     gl::FALSE,
-                    size_of::<Vertex>() as i32,
+                    size_of::<MeshVertex>() as i32,
                     (offset * size_of::<f32>()) as *const _,
                 );
             }
@@ -136,7 +166,8 @@ pub struct Renderer {
     meshes: BTreeMap<Key, GpuChunk>,
     center: Option<Key>,
     origin: i32,
-    eye_xz: i32,
+    camera_position: i32,
+    is_water: i32,
     mvp: i32,
     tiles: [u32; TEXTURE_COUNT],
 }
@@ -177,7 +208,8 @@ impl Renderer {
                 meshes: BTreeMap::new(),
                 center: None,
                 origin: gl::GetUniformLocation(program, c"origin".as_ptr()),
-                eye_xz: gl::GetUniformLocation(program, c"eyeXZ".as_ptr()),
+                camera_position: gl::GetUniformLocation(program, c"cameraPosition".as_ptr()),
+                is_water: gl::GetUniformLocation(program, c"isWater".as_ptr()),
                 mvp,
                 tiles,
             }
@@ -211,12 +243,13 @@ impl Renderer {
             gl::Clear(gl::COLOR_BUFFER_BIT | gl::DEPTH_BUFFER_BIT);
 
             gl::UniformMatrix4fv(self.mvp, 1, gl::FALSE, matrix.as_array().as_ptr().cast());
-            gl::Uniform2f(self.eye_xz, eye.x, eye.z);
+            gl::Uniform3f(self.camera_position, eye.x, eye.y, eye.z);
 
             let [cx, cz] = self.center.unwrap();
 
             // Draw opaque blocks first, then blend water.
             for transparent in [false, true] {
+                gl::Uniform1i(self.is_water, transparent as i32);
                 if transparent {
                     gl::Enable(gl::BLEND);
                     gl::DepthMask(gl::FALSE);
