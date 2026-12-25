@@ -9,7 +9,7 @@ use crate::{
 
 pub struct Mesh {
     pub vertices: Vec<MeshVertex>,
-    pub counts: [i32; 4],
+    pub counts: [i32; 7],
 }
 
 /*
@@ -42,7 +42,8 @@ pub struct Chunk {
 impl Chunk {
     pub fn generate(noise: &Perlin, [cx, cz]: [i64; 2]) -> Chunk {
         let mut chunk = Self::empty();
-
+        let mut tree = None;
+        let mut best = 0.35;
         for z in 0..SIDE {
             for x in 0..SIDE {
                 // random heights
@@ -58,10 +59,47 @@ impl Chunk {
                 for y in 0..WATERLEVEL {
                     chunk.blocks[y][z][x] = Block::Water;
                 }
+
+                if h > WATERLEVEL
+                    && h + 6 < SIDE
+                    && (2..SIDE - 2).contains(&x)
+                    && (2..SIDE - 2).contains(&z)
+                {
+                    let score = noise.get([
+                        (cx as f64 * SIDE as f64 + x as f64) * 0.47 + 100., // world_x = chunk_x * 16 + local_x;
+                        (cz as f64 * SIDE as f64 + z as f64) * 0.47 + 100., // world_z = chunk_z * 16 + local_z;
+                    ]);
+
+                    if score > best {
+                        best = score;
+                        tree = Some((x, h, z))
+                    }
+                }
             }
         }
 
+        if let Some((x, h, z)) = tree {
+            chunk.generate_tree(x, h, z);
+        }
+
         chunk
+    }
+
+    fn generate_tree(&mut self, x: usize, h: usize, z: usize) {
+        for y in h..h + 4 {
+            self.blocks[y][z][x] = Block::Wood;
+        }
+
+        for y in h + 4..=h + 6 {
+            let radius = if y == h + 6 { 1 } else { 2 };
+            for lz in z - radius..=z + radius {
+                for lx in x - radius..=x + radius {
+                    if self.blocks[y][lz][lx] == Block::Air {
+                        self.blocks[y][lz][lx] = Block::Leaves;
+                    }
+                }
+            }
+        }
     }
 
     pub fn empty() -> Self {
@@ -112,8 +150,11 @@ impl Chunk {
                             continue;
                         }
 
-                        let texture = match block {
+                        let texture: usize = match block {
                             Block::Water => textures::WATER,
+                            Block::Wood if face == 0 || face == 5 => textures::LOG_END,
+                            Block::Wood => textures::BARK,
+                            Block::Leaves => textures::LEAVES,
                             Block::Grass if face == 0 => textures::TOP,
                             Block::Grass
                                 if face == 5 || self.block(x, y + 1, z) == Block::Grass =>

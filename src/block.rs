@@ -3,13 +3,18 @@ pub enum Block {
     Air,
     Grass,
     Water,
+    Wood,
+    Leaves,
 }
 
 impl Block {
     pub fn visible_against(self, neighbor: Block) -> bool {
         match self {
             Block::Air => false,
-            Block::Grass => neighbor != Block::Grass,
+            Block::Grass | Block::Wood => {
+                matches!(neighbor, Block::Air | Block::Water)
+            }
+            Block::Leaves => matches!(neighbor, Block::Air | Block::Water),
             Block::Water => neighbor == Block::Air,
         }
     }
