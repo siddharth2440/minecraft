@@ -2,7 +2,7 @@ use crate::{camera::Camera, renderer::Renderer, world::World};
 use anyhow::anyhow;
 use glfw::{Action, Context, GlfwReceiver, Key, WindowEvent, WindowHint, fail_on_errors};
 use glm::ext::perspective;
-use std::{env, ffi::c_void};
+use std::ffi::c_void;
 
 mod block;
 mod camera;
@@ -13,7 +13,6 @@ mod vertex;
 mod world;
 
 fn main() -> anyhow::Result<()> {
-    let smoke = env::args().any(|arg| arg == "--smoke");
     let mut glfw_init = match glfw::init(fail_on_errors!()) {
         Ok(glfw) => glfw,
         Err(glfw_init_err) => {
@@ -93,10 +92,6 @@ fn main() -> anyhow::Result<()> {
         );
 
         renderer.draw(w, h, projection * view, camera.camera_position);
-        if smoke {
-            renderer::check_frame(w, h);
-            return Ok(());
-        }
 
         pwindow.swap_buffers();
         glfw_init.wait_events_timeout(0.25);

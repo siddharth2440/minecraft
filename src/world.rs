@@ -26,6 +26,9 @@ impl World {
         world
     }
 
+    /*
+        center: "Chunk Center"
+    */
     fn load(&mut self, center: Key) {
         self.center = center;
         let [cx, cz] = center;
@@ -45,6 +48,9 @@ impl World {
         }
     }
 
+    /*
+        Move the loaded region with Camera.
+    */
     pub fn follow(&mut self, eye: &mut glm::Vec3) {
         let size = SIDE as f32;
 
@@ -61,9 +67,16 @@ impl World {
         self.load([self.center[0] + dx, self.center[1] + dz]);
     }
 
+    /*
+        finds the block even when its coordinates cross the chunk boundary.
+    */
     fn block_from(&self, key: Key, x: i32, y: i32, z: i32) -> Block {
         let size = SIDE as i32;
 
+        /*
+            "division": gives us Which chunk?
+            "remainder": which block inside the Chunk?
+        */
         let offset_x = x.div_euclid(size);
         let offset_z = z.div_euclid(size);
         let chunk_x = key[0] + offset_x as i64;

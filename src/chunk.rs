@@ -44,6 +44,7 @@ impl Chunk {
         let mut chunk = Self::empty();
         let mut tree = None;
         let mut best = 0.35;
+
         for z in 0..SIDE {
             for x in 0..SIDE {
                 // random heights
@@ -116,16 +117,19 @@ impl Chunk {
         self.blocks[y as usize][z as usize][x as usize]
     }
 
-    pub fn mesh_with_neighbors(&self, outside: impl Fn(i32, i32, i32) -> Block) -> Mesh {
+    pub fn mesh_with_neighbors<F>(&self, outside: F) -> Mesh
+    where
+        F: Fn(i32, i32, i32) -> Block,
+    {
         let mut groups: [Vec<MeshVertex>; TEXTURE_COUNT] = std::array::from_fn(|_| Vec::new());
 
-        let directions = [
-            (0, 1, 0),
-            (0, 0, 1),
-            (0, 0, -1),
-            (1, 0, 0),
-            (-1, 0, 0),
-            (0, -1, 0),
+        let directions: [(i32, i32, i32); 6] = [
+            (0, 1, 0),  // Top
+            (0, 0, 1),  // Front
+            (0, 0, -1), // Back
+            (1, 0, 0),  // Right
+            (-1, 0, 0), // Left
+            (0, -1, 0), // Bottom
         ];
 
         for y in 0..SIDE as i32 {
